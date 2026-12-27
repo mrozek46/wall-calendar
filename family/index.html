@@ -124,6 +124,24 @@
   .chip { padding: 9px 14px; border-radius: 12px; background: var(--fill); font-size: 15px; font-weight: 600; text-align: left; }
   .chip small { display: block; font-weight: 400; font-size: 12px; color: var(--text-3); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editph { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; object-fit: cover; background: var(--fill); display: block; margin-top: 12px; }
+  textarea.input { height: auto; min-height: 110px; padding: 12px 16px; line-height: 1.45; resize: vertical; width: 100%; display: block; }
+  .flabel { font-size: 13px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; margin: 16px 2px 6px; }
+  .ing { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+  .steps { white-space: pre-wrap; line-height: 1.55; margin-top: 6px; }
+  .recipe-link { display: inline-block; margin-top: 10px; color: var(--accent); font-weight: 600; text-decoration: none; }
+  .tools { display: flex; gap: 10px; margin-bottom: 14px; }
+  .tools .btn { flex: 1; height: 46px; font-size: 15px; padding: 0 10px; }
+  .clist label { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-top: 1px solid var(--line); }
+  .clist label:first-child { border-top: 0; }
+  .clist input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+  .clist small { color: var(--text-3); margin-left: auto; font-size: 12px; }
+  .prow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .prow:first-child { border-top: 0; }
+  .prow .pd { width: 54px; flex: none; font-weight: 700; font-size: 15px; }
+  .prow .pn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .prow .pn.fixed { color: var(--text-3); }
+  .prow .sw { padding: 8px 12px; border-radius: 10px; background: var(--fill); font-size: 14px; font-weight: 600; }
+  .prow .sk { padding: 8px 10px; font-size: 14px; color: var(--text-3); }
   .photobar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
   .photobar .btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .photobar svg { width: 22px; height: 22px; }
@@ -145,7 +163,8 @@
   #welcome .err { color: var(--danger); font-size: 15px; margin-top: 18px; max-width: 340px; }
 
   .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }
-  .sheet { width: 100%; max-width: 640px; margin: 0 auto; background: var(--sheet); border-radius: 22px 22px 0 0;
+  .sheet { max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    width: 100%; max-width: 640px; margin: 0 auto; background: var(--sheet); border-radius: 22px 22px 0 0;
     padding: 20px 18px calc(env(safe-area-inset-bottom) + 18px); animation: up .22s ease-out; }
   @keyframes up { from { transform: translateY(40px); opacity: 0; } }
   .sheet h3 { margin: 0 0 2px; font-size: 20px; }
@@ -189,6 +208,7 @@
     <section data-tab="dinners" class="hidden">
       <div class="seg" id="dSeg"><button data-seg="plan" class="on">Next two weeks</button><button data-seg="meals">Our meals</button></div>
       <div id="dPlan">
+        <div class="tools"><button class="btn primary" id="planWeek">Plan my week</button><button class="btn" id="shopWeek">Shop for this week</button></div>
         <div class="card" id="dList"></div>
         <p class="note">Tap a day to plan dinner. It shows on the wall calendar too.</p>
       </div>
@@ -364,6 +384,7 @@ const Grocery = {
     store.set('grocery', Grocery.items);
     Grocery.render();
   },
+  queueMany(ops) { Grocery.outbox.push(...ops); store.set('outbox', Grocery.outbox); Grocery.render(); Grocery.flush().then(Grocery.refresh).catch(Grocery.failed); },
   queue(op) { Grocery.outbox.push(op); store.set('outbox', Grocery.outbox); Grocery.render(); Grocery.flush().then(Grocery.refresh).catch(Grocery.failed); },
   failed(e) { if (String(e.message) !== 'signed_out') toast('Could not reach Google. It will try again.'); },
   /* sends waiting changes in order; anything that fails stays waiting */
@@ -463,6 +484,7 @@ const Dinners = {
     await Library.refresh();
     Dinners.render();
   },
+  async setMany(pairs) { for (const [k, t] of pairs) await Dinners.set(k, t); },
   /* the most recent day up to today that had this dinner */
   lastHad(name) {
     const key = name.trim().toLowerCase(), today = ymd(new Date());
@@ -542,11 +564,12 @@ const Library = {
   async refresh() {
     await Files.find();
     if (Files.ids.meals == null) return;
-    const b = await api('GET', Files.range('Meals!A2:C300'));
+    const b = await api('GET', Files.range('Meals!A2:F300'));
     const out = [];
     ((b && b.values) || []).forEach((r, i) => {
       const name = String(r[0] == null ? '' : r[0]).trim();
-      if (name) out.push({ row: i + 2, name, photo: String(r[1] || '').trim(), added: r[2] || '' });
+      if (name) out.push({ row: i + 2, name, photo: String(r[1] || '').trim(), added: r[2] || '',
+        ingredients: String(r[3] || '').trim(), steps: String(r[4] || '').trim(), link: String(r[5] || '').trim() });
     });
     out.sort((a, b) => a.name.localeCompare(b.name));
     Library.items = out;
@@ -573,7 +596,11 @@ const Library = {
     return r.id;
   },
   /* adds (meal null) or changes a saved meal; file is a new picture or null */
-  async save(meal, name, file) {
+  /* f = { name, ingredients, steps, link }; anything left out keeps its current value */
+  async save(meal, f, file) {
+    if (typeof f === 'string') f = { name: f };
+    const name = f.name;
+    const pick = (k) => (f[k] != null ? f[k] : meal ? meal[k] || '' : '');
     await Files.find();
     if (Files.ids.meals == null) throw new Error('no_meals_tab');
     let photo = meal ? meal.photo : '';
@@ -587,13 +614,13 @@ const Library = {
       for (let i = 0; i < vals.length; i++) if (!vals[i] || !String(vals[i][0] || '').trim()) { row = i + 2; break; }
     }
     const d = new Date();
-    await api('PUT', Files.range(`Meals!A${row}:C${row}`) + '?valueInputOption=RAW',
-      { values: [[name, photo, meal ? meal.added : MON3[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear()]] });
+    await api('PUT', Files.range(`Meals!A${row}:F${row}`) + '?valueInputOption=RAW',
+      { values: [[name, photo, meal ? meal.added : MON3[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(), pick('ingredients'), pick('steps'), pick('link')]] });
     if (file && oldPhoto) api('PATCH', DRIVE + '/' + oldPhoto, { trashed: true }).catch(() => {});
     await Library.refresh();
   },
   async remove(meal) {
-    await api('PUT', Files.range(`Meals!A${meal.row}:C${meal.row}`) + '?valueInputOption=RAW', { values: [['', '', '']] });
+    await api('PUT', Files.range(`Meals!A${meal.row}:F${meal.row}`) + '?valueInputOption=RAW', { values: [['', '', '', '', '', '']] });
     if (meal.photo) api('PATCH', DRIVE + '/' + meal.photo, { trashed: true }).catch(() => {});
     await Library.refresh();
   },
@@ -640,7 +667,9 @@ function showMeal(m) {
     <h3>${esc(m.name)}</h3><div class="sub">${lastTxt}</div>
     <div class="sectlabel" style="margin:4px 0 0">Have it for dinner</div>
     <div class="chips">${chips}</div>
-    <div class="btns"><button class="btn danger" data-a="del">Remove</button><button class="btn" data-a="edit">Edit</button><button class="btn" data-a="close">Close</button></div>`);
+    ${recipeHtml(m)}
+    ${ingList(m).length ? '<div class="btns"><button class="btn primary" data-a="shop">Add ingredients to the grocery list</button></div>' : ''}
+    <div class="btns"><button class="btn danger" data-a="del">Remove</button><button class="btn" data-a="edit">${m.ingredients || m.steps ? 'Edit' : 'Add a recipe'}</button><button class="btn" data-a="close">Close</button></div>`);
   s.onclick = (ev) => {
     const c = ev.target.closest('[data-day]');
     if (c) {
@@ -653,6 +682,7 @@ function showMeal(m) {
     const a = ev.target.closest('[data-a]'); if (!a) return;
     if (a.dataset.a === 'close') closeSheet();
     if (a.dataset.a === 'edit') editMeal(m);
+    if (a.dataset.a === 'shop') shopFor([m], m.name);
     if (a.dataset.a === 'del') {
       if (a.dataset.sure !== '1') { a.dataset.sure = '1'; a.textContent = 'Tap again'; return; }
       closeSheet();
@@ -660,12 +690,107 @@ function showMeal(m) {
     }
   };
 }
+function ingList(m) { return String((m && m.ingredients) || '').split(/\r?\n/).map((x) => x.replace(/^[-*\u2022\s]+/, '').trim()).filter(Boolean); }
+function recipeHtml(m) {
+  const ing = ingList(m);
+  let out = '';
+  if (ing.length) out += `<div class="flabel">Ingredients</div><ul class="ing">${ing.map((x) => '<li>' + esc(x) + '</li>').join('')}</ul>`;
+  if (m.steps) out += `<div class="flabel">Steps</div><div class="steps">${esc(m.steps)}</div>`;
+  if (m.link && /^https?:\/\//i.test(m.link)) out += `<a class="recipe-link" href="${esc(m.link)}" target="_blank" rel="noopener">Open the recipe</a>`;
+  return out;
+}
+/* lets you tick which ingredients to put on the grocery list; ones already on it start unticked */
+function shopFor(meals, title) {
+  const onList = new Set(Grocery.view().filter((x) => !x.done).map((x) => x.title.toLowerCase()));
+  const seen = new Set(), items = [];
+  meals.forEach((m) => ingList(m).forEach((x) => { const k = x.toLowerCase(); if (!seen.has(k)) { seen.add(k); items.push({ text: x, from: m.name, have: onList.has(k) }); } }));
+  if (!items.length) { toast('No ingredients saved for ' + (meals.length > 1 ? 'these meals' : 'this meal') + ' yet.'); return; }
+  const s = sheet(`<h3>Add to the grocery list</h3><div class="sub">${esc(title)}. Untick what you already have.</div>
+    <div class="clist">${items.map((x, i) => `<label><input type="checkbox" data-i="${i}" ${x.have ? '' : 'checked'}><span>${esc(x.text)}</span>${x.have ? '<small>On the list</small>' : meals.length > 1 ? '<small>' + esc(x.from) + '</small>' : ''}</label>`).join('')}</div>
+    <div class="btns"><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="add">Add</button></div>`);
+  s.onclick = (ev) => {
+    const a = ev.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'close') return closeSheet();
+    const pick = [...s.querySelectorAll('input[data-i]')].filter((c) => c.checked).map((c) => items[+c.dataset.i].text);
+    closeSheet();
+    if (!pick.length) return;
+    Grocery.queueMany(pick.map((t) => ({ op: 'add', title: t, at: Date.now() })));
+    toast(`Added ${pick.length} item${pick.length === 1 ? '' : 's'} to the grocery list.`);
+  };
+}
+$('shopWeek').onclick = () => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const meals = [], names = new Set();
+  for (let i = 0; i < 7; i++) {
+    const t = Dinners.map[ymd(addDays(today, i))], m = t && Library.byName(t);
+    if (m && !names.has(m.name)) { names.add(m.name); meals.push(m); }
+  }
+  if (!meals.length) return toast('Plan some saved meals for this week first.');
+  shopFor(meals, 'Dinners for the next 7 days');
+};
+/* fills the open days of the next week with saved meals, the ones you have not had in a while first */
+$('planWeek').onclick = () => {
+  if (Library.items.length < 2) return toast('Save a few meals you like under Our meals first.');
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(today, i), k = ymd(d); days.push({ d, k, fixed: Dinners.map[k] || '', pick: '', skip: false }); }
+  const planned = new Set(days.filter((x) => x.fixed).map((x) => x.fixed.toLowerCase()));
+  const ranked = Library.items.filter((m) => !planned.has(m.name.toLowerCase()))
+    .map((m) => ({ m, last: Dinners.lastHad(m.name) || '0000', r: Math.random() }))
+    .sort((a, b) => (a.last < b.last ? -1 : a.last > b.last ? 1 : a.r - b.r)).map((x) => x.m.name);
+  /* each meal at most once a week; days left over stay open (leftovers, eating out) */
+  let next = 0;
+  days.forEach((x) => { if (x.fixed) return; if (next < ranked.length) x.pick = ranked[next++]; else x.skip = true; });
+  const another = (cur) => {
+    const used = new Set(days.map((y) => y.pick).filter(Boolean));
+    const free = ranked.filter((n) => !used.has(n));
+    if (!free.length) return null;
+    /* go round in order of least recently had, starting after the current one */
+    const start = cur ? ranked.indexOf(cur) + 1 : 0;
+    for (let i = 0; i < ranked.length; i++) { const n = ranked[(start + i) % ranked.length]; if (!used.has(n)) return n; }
+    return null;
+  };
+  const draw = () => {
+    s.querySelector('#plist').innerHTML = days.map((x, i) => `<div class="prow"><div class="pd">${i === 0 ? 'Today' : DAYS[x.d.getDay()] + ' ' + x.d.getDate()}</div>` +
+      (x.fixed ? `<div class="pn fixed">${esc(x.fixed)}</div>` :
+        x.skip ? `<div class="pn fixed">Leave open</div><button class="sw" data-sw="${i}">Plan</button>` :
+        `<div class="pn">${esc(x.pick)}</div><button class="sw" data-sw="${i}">Swap</button><button class="sk" data-sk="${i}">Skip</button>`) + '</div>').join('');
+  };
+  const s = sheet(`<h3>Plan my week</h3><div class="sub">Saved meals you have not had in a while come first. Swap any you do not want.</div>
+    <div id="plist"></div>
+    <div class="btns"><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="save">Save the plan</button></div>`);
+  draw();
+  s.onclick = (ev) => {
+    const sw = ev.target.closest('[data-sw]'), sk = ev.target.closest('[data-sk]');
+    if (sw) {
+      const x = days[+sw.dataset.sw], n = another(x.skip ? '' : x.pick);
+      if (!n) { toast('Every saved meal is already in this week.'); return; }
+      x.pick = n; x.skip = false; return draw();
+    }
+    if (sk) { const x = days[+sk.dataset.sk]; x.skip = true; x.pick = ''; return draw(); }
+    const a = ev.target.closest('[data-a]'); if (!a) return;
+    if (a.dataset.a === 'close') return closeSheet();
+    const pairs = days.filter((x) => !x.fixed && !x.skip && x.pick).map((x) => [x.k, x.pick]);
+    closeSheet();
+    if (!pairs.length) return;
+    pairs.forEach(([k, t]) => { Dinners.map[k] = t; });
+    Dinners.render();
+    Dinners.setMany(pairs).then(() => toast('The week is planned. Tap Shop for this week to get the groceries.'))
+      .catch((err) => { if (String(err.message) !== 'signed_out') toast('Some days could not be saved. Check the connection.'); Dinners.refresh().catch(() => {}); });
+  };
+};
 function editMeal(m, startName) {
   let file = null;
   const s = sheet(`<h3>${m ? 'Edit meal' : 'Save a meal'}</h3><div class="sub">Meals saved here are quick to pick when planning dinner.</div>
     <input class="input" id="mName" style="width:100%" maxlength="80" placeholder="Meal name, like Chicken tacos" value="${esc(m ? m.name : startName || '')}" autocomplete="off">
     <img class="editph${m && Library.thumb(m) ? '' : ' hidden'}" id="mPrev" referrerpolicy="no-referrer" src="${m && Library.thumb(m) ? esc(Library.thumb(m, 800)) : ''}" alt="">
     <div class="btns"><button class="btn" data-a="photo">${m && m.photo ? 'Change picture' : 'Add a picture'}</button></div>
+    <div class="flabel">Ingredients, one per line</div>
+    <textarea class="input" id="mIng" placeholder="1 lb ground beef&#10;Taco shells&#10;Shredded cheese">${esc(m ? m.ingredients || '' : '')}</textarea>
+    <div class="flabel">Steps</div>
+    <textarea class="input" id="mSteps" placeholder="Brown the beef, add seasoning...">${esc(m ? m.steps || '' : '')}</textarea>
+    <div class="flabel">Recipe link (optional)</div>
+    <input class="input" id="mLink" style="width:100%" type="url" inputmode="url" placeholder="Paste a link to the recipe" value="${esc(m ? m.link || '' : '')}" autocomplete="off">
     <div class="btns"><button class="btn" data-a="close">Cancel</button><button class="btn primary" data-a="save">Save</button></div>`);
   if (!m) setTimeout(() => s.querySelector('#mName').focus(), 50);
   $('mPicker').onchange = () => {
@@ -688,10 +813,12 @@ function editMeal(m, startName) {
       const dup = Library.byName(name);
       if (dup && (!m || dup.row !== m.row)) { toast('There is already a saved meal called ' + dup.name + '.'); return; }
       a.disabled = true; a.textContent = file ? 'Saving picture' : 'Saving';
-      Library.save(m, name, file).then(() => {
+      const fields = { name, ingredients: s.querySelector('#mIng').value.trim(), steps: s.querySelector('#mSteps').value.trim(), link: s.querySelector('#mLink').value.trim() };
+      if (fields.link && !/^https?:\/\//i.test(fields.link)) fields.link = 'https://' + fields.link;
+      Library.save(m, fields, file).then(() => {
         closeSheet(); $('mSearch').value = ''; Library.render();
         /* a renamed meal keeps its planned days */
-        if (m && m.name !== name) Object.keys(Dinners.map).filter((k) => k >= ymd(new Date()) && Dinners.map[k] === m.name).forEach((k) => Dinners.set(k, name).catch(() => {}));
+        if (m && m.name !== name) Dinners.setMany(Object.keys(Dinners.map).filter((k) => k >= ymd(new Date()) && Dinners.map[k] === m.name).map((k) => [k, name])).catch(() => {});
         toast(m ? 'Saved.' : name + ' saved to our meals.');
       }).catch((err) => {
         a.disabled = false; a.textContent = 'Save';
